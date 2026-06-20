@@ -1,0 +1,189 @@
+-- [[ CẤU HÌNH & KHỞI TẠO ]]
+local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local LocalPlayer = Players.LocalPlayer
+
+local ESP_Enabled = false
+local ESP_Storage = {}
+
+-- Lấy PlayerGui - nơi an toàn nhất để hiện UI
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
+
+-- Xóa menu cũ nếu có trùng lặp
+if PlayerGui:FindFirstChild("UltraESP_Menu") then
+    PlayerGui["UltraESP_Menu"]:Destroy()
+end
+
+-- [[ TẠO MENU UI TỐI ƯU ]]
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "UltraESP_Menu"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.Parent = PlayerGui
+
+-- Khung Menu chính
+local MainFrame = Instance.new("Frame")
+MainFrame.Size = UDim2.new(0, 180, 0, 110)
+MainFrame.Position = UDim2.new(0.05, 0, 0.3, 0) -- Nằm bên cạnh trái màn hình
+MainFrame.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+MainFrame.BorderSizePixel = 0
+MainFrame.Active = true
+MainFrame.Draggable = true -- Có thể kéo menu đi chỗ khác
+MainFrame.Parent = ScreenGui
+
+local UICorner = Instance.new("UICorner")
+UICorner.CornerRadius = UDim.new(0, 8)
+UICorner.Parent = MainFrame
+
+-- Tiêu đề Menu
+local Title = Instance.new("TextLabel")
+Title.Size = UDim2.new(1, 0, 0, 30)
+Title.Text = "Hưng Hub"
+Title.TextColor3 = Color3.fromRGB(255, 255, 255)
+Title.TextSize = 14
+Title.Font = Enum.Font.SourceSansBold
+Title.BackgroundTransparency = 1
+Title.Parent = MainFrame
+
+-- Nút Bật/Tắt (Toggle)
+local ToggleBtn = Instance.new("TextButton")
+ToggleBtn.Size = UDim2.new(0, 140, 0, 35)
+ToggleBtn.Position = UDim2.new(0.5, -70, 0, 35)
+ToggleBtn.BackgroundColor3 = Color3.fromRGB(200, 50, 50) -- Mặc định màu đỏ (Tắt)
+ToggleBtn.Text = "ESP: OFF"
+ToggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+ToggleBtn.TextSize = 16
+ToggleBtn.Font = Enum.Font.SourceSansBold
+ToggleBtn.Parent = MainFrame
+
+local BtnCorner = Instance.new("UICorner")
+BtnCorner.CornerRadius = UDim.new(0, 6)
+BtnCorner.Parent = ToggleBtn
+
+-- Gợi ý phím tắt bên dưới menu
+local Hint = Instance.new("TextLabel")
+Hint.Size = UDim2.new(1, 0, 0, 30)
+Hint.Position = UDim2.new(0, 0, 0, 75)
+Hint.Text = "Press [ M ] to hide/open "
+Hint.TextColor3 = Color3.fromRGB(180, 180, 180)
+Hint.TextSize = 11
+Hint.Font = Enum.Font.SourceSansItalic
+Hint.BackgroundTransparency = 1
+Hint.Parent = MainFrame
+
+-- [[ LOGIC ẨN/HIỆN MENU BẰNG PHÍM M ]]
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+    if not gameProcessed and input.KeyCode == Enum.KeyCode.M then
+        MainFrame.Visible = not MainFrame.Visible
+    end
+end)
+
+-- [[ HÀM TẠO TAG ESP ]]
+local function CreateESP(model, isNPC)
+    if ESP_Storage[model] then return end 
+
+    local head = model:FindFirstChild("Head") or model:FindFirstChildWhichIsA("BasePart")
+    if not head then return end
+
+    local bgu = Instance.new("BillboardGui")
+    bgu.Name = "ESP_Tag"
+    bgu.Size = UDim2.new(0, 250, 0, 50) -- Tăng kích thước chiều rộng một chút phòng khi tên dài
+    bgu.AlwaysOnTop = true
+    bgu.ExtentsOffset = Vector3.new(0, 2.5, 0)
+    bgu.Adornee = head
+    bgu.Enabled = ESP_Enabled
+    bgu.Parent = head
+
+    local label = Instance.new("TextLabel")
+    label.Size = UDim2.new(1, 0, 1, 0)
+    label.BackgroundTransparency = 1
+    label.TextSize = 13
+    label.Font = Enum.Font.SourceSansBold
+    label.TextStrokeTransparency = 0
+    label.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+    label.Parent = bgu
+
+    if isNPC then
+        label.TextColor3 = Color3.fromRGB(255, 50, 50) -- 🔴 NPC: Màu Đỏ
+    else
+        label.TextColor3 = Color3.fromRGB(0, 150, 255) -- 🔵 Người chơi: Màu Xanh Dương
+    end
+
+    ESP_Storage[model] = {Gui = bgu, Label = label, IsNPC = isNPC}
+end
+
+-- [[ VÒNG LẶP QUÉT ĐỐI TƯỢNG GIẢM LAG (1.5 GIÂY / LẦN) ]]
+task.spawn(function()
+    while true do
+        if ESP_Enabled then
+            -- Quét người chơi thật trước
+            for _, p in ipairs(Players:GetPlayers()) do
+                if p ~= LocalPlayer and p.Character then
+                    CreateESP(p.Character, false)
+                end
+            end
+
+            -- Quét mọi Model có Humanoid (bao gồm cả NPC clone)
+            for _, obj in ipairs(Workspace:GetDescendants()) do
+                if obj:IsA("Model") and obj:FindFirstChildOfClass("Humanoid") then
+                    -- Kiểm tra nếu Model này KHÔNG PHẢI là character của một người chơi thật đang online
+                    if not Players:GetPlayerFromCharacter(obj) and obj ~= LocalPlayer.Character then
+                        CreateESP(obj, true) -- Xác định chuẩn 100% là NPC
+                    end
+                end
+            end
+        end
+        task.wait(1.5)
+    end
+end)
+
+-- [[ CẬP NHẬT KHOẢNG CÁCH & THÊM TIỀN TỐ TÊN ]]
+RunService.RenderStepped:Connect(function()
+    if not ESP_Enabled then return end
+    
+    local char = LocalPlayer.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    
+    for model, data in pairs(ESP_Storage) do
+        if model and model.Parent and data.Gui and data.Gui.Parent then
+            local targetRoot = model:FindFirstChild("HumanoidRootPart") or model:FindFirstChildWhichIsA("BasePart")
+            if root and targetRoot then
+                local distance = math.floor((root.Position - targetRoot.Position).Magnitude)
+                
+                -- Xử lý hiển thị tên tùy thuộc vào việc đối tượng là NPC hay Người chơi
+                if data.IsNPC then
+                    -- Thêm tag [NPC] phía trước tên đối với NPC clone
+                    data.Label.Text = string.format("[NPC] [%s] %d Studs", model.Name, distance)
+                else
+                    -- Giữ nguyên định dạng cũ đối với người chơi thật
+                    data.Label.Text = string.format("[%s] %d Studs", model.Name, distance)
+                end
+                
+                data.Gui.Enabled = true
+            else
+                data.Gui.Enabled = false
+            end
+        else
+            if data.Gui then data.Gui:Destroy() end
+            ESP_Storage[model] = nil
+        end
+    end
+end)
+
+-- [[ LOGIC NÚT TOGGLE ]]
+ToggleBtn.MouseButton1Click:Connect(function()
+    ESP_Enabled = not ESP_Enabled
+    
+    if ESP_Enabled then
+        ToggleBtn.Text = "ESP: ON"
+        ToggleBtn.BackgroundColor3 = Color3.fromRGB(50, 180, 50) -- Đổi sang màu Xanh Lá khi bật
+    else
+        ToggleBtn.Text = "ESP: OFF"
+        ToggleBtn.BackgroundColor3 = Color3.fromRGB(200, 50, 50) -- Đổi sang màu Đỏ khi tắt
+        
+        for _, data in pairs(ESP_Storage) do
+            if data.Gui then data.Gui.Enabled = false end
+        end
+    end
+end)
